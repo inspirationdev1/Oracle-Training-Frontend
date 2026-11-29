@@ -25,7 +25,10 @@ import { baseUrl } from "../environment.js";
 export default function Profile() {
   const fileRef = useRef(null);
   const { currentUser, loading, error } = useSelector((state) => state.user);
-  const [file, setFile] = useState(undefined);
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+
+  // const [file, setFile] = useState(undefined);
   const [filePerc, setFilePerc] = useState(0);
   const [fileUploadError, setFileUploadError] = useState(null);
   const [formData, setFormData] = useState({});
@@ -41,13 +44,31 @@ export default function Profile() {
   // request.resource.size < 2 * 1024 * 1024 &&
   // request.resource.contentType.matches('image/.*')
 
+  // useEffect(() => {
+  //   if (file) {
+  //     handleFileUpload(file);
+  //   }
+  // }, [file]);
+
   useEffect(() => {
-    if (file) {
-      handleFileUpload(file);
-    }
+    setFormData(currentUser);
+  }, []);
+  useEffect(() => {
+    if (!file) return;
+
+    const objectUrl = URL.createObjectURL(file);
+
+    setPreview(objectUrl);
+    setFormData({ ...formData });
+
+    return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
   const handleFileUpload = (file) => {
+    const storage = getStorage(app);
+    const fileName = new Date().getTime() + file.name;
+  };
+  const handleFileUpload_Orig = (file) => {
     const storage = getStorage(app);
     const fileName = new Date().getTime() + file.name;
     const storageRef = ref(storage, fileName);
@@ -79,14 +100,38 @@ export default function Profile() {
     e.preventDefault();
 
     try {
+      console.log(file);
+      const fd = new FormData();
+      // for (let i = 0; i < files.length; i++) {
+      //   console.log(files[i]);
+      //   fd.append("image", files[i], files[i].name);
+      // }
+      if (file) {
+        fd.append("image", file, file.name);
+      }
+
+      // Append form fields
+      Object.keys(formData).forEach((key) => {
+        fd.append(key, formData[key]);
+      });
+
+      // Append userRef
+      fd.append("userRef", currentUser._id);
+
       dispatch(updateUserStart());
       const res = await fetch(`${baseUrl}/user/update/${currentUser._id}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
+        credentials: "include",
+        body: fd,
       });
+      // const res = await fetch(`${baseUrl}/user/update/${currentUser._id}`, {
+      //   method: "POST",
+      //   credentials: "include",
+      //   headers: {
+      //     "Content-Type": "application/json",
+      //   },
+      //   body: JSON.stringify(formData),
+      // });
       const data = await res.json();
       if (data.success === false) {
         dispatch(updateUserFailure(data.message));
@@ -104,6 +149,7 @@ export default function Profile() {
       dispatch(deleteUserStart());
       const res = await fetch(`${baseUrl}/user/delete/${currentUser._id}`, {
         method: "DELETE",
+        credentials: "include",
       });
       const data = await res.json();
       if (data.success === false) {
@@ -134,6 +180,8 @@ export default function Profile() {
 
   const handleShowListings = async () => {
     try {
+      console.log(currentUser);
+
       setShowListingsError(false);
       // const res = await fetch(`/api/user/listings/${currentUser._id}`);
       // const res = await fetch(`${baseUrl}/user/listings/${currentUser._id}`);
@@ -176,19 +224,41 @@ export default function Profile() {
     <div className="p-3 max-w-lg mx-auto">
       <h1 className="text-3xl font-semibold text-center my-7">Profile</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <input
+        {/* <input
           onChange={(e) => setFile(e.target.files[0])}
           type="file"
           ref={fileRef}
           hidden
           accept="image/*"
+        /> */}
+        <input
+          onChange={(e) => {
+            const selectedFile = e.target.files[0];
+
+            if (selectedFile) {
+              setFile(selectedFile);
+
+              // Display image immediately
+              setPreview(URL.createObjectURL(selectedFile));
+            }
+          }}
+          type="file"
+          ref={fileRef}
+          hidden
+          accept="image/*"
         />
-        <img
+        {/* <img
           onClick={() => fileRef.current.click()}
           src={formData.avatar || currentUser.avatar}
           alt="profile"
           className="rounded-full h-24 w-24
          object-cover cursor-pointer self-center mt-2"
+        /> */}
+        <img
+          onClick={() => fileRef.current.click()}
+          src={preview || formData.avatar || currentUser.avatar}
+          alt="profile"
+          className="rounded-full h-24 w-24 object-cover cursor-pointer self-center mt-2"
         />
         <p className="text-sm self-center">
           {fileUploadError ? (
@@ -233,13 +303,15 @@ export default function Profile() {
         >
           {loading ? "Loading..." : "Update"}
         </button>
-        <Link
-          className="bg-green-700 text-white p-3
+        {currentUser.role == "admin" && (
+          <Link
+            className="bg-green-700 text-white p-3
         rounded-lg uppercase text-center hover:opacity-95"
-          to={"/create-listing"}
-        >
-          Create Listing
-        </Link>
+            to={"/create-listing"}
+          >
+            Create Listing
+          </Link>
+        )}
       </form>
       <div className="flex justify-between mt-5">
         <span
@@ -256,9 +328,12 @@ export default function Profile() {
       <p className="text-green-700 mt-5">
         {updateSuccess ? "User is updated successfully!" : ""}
       </p>
-      <button onClick={handleShowListings} className="text-green-700 w-full">
-        Show Listings
-      </button>
+      {currentUser.role == "admin" && (
+        <button onClick={handleShowListings} className="text-green-700 w-full">
+          Show Listings
+        </button>
+      )}
+
       <p className="text-red-700 mt-5">
         {showListingsError ? "Error showing listings" : ""}
       </p>
